@@ -1,0 +1,36 @@
+# TASK-075 — Contexto de build mínimo para la imagen de producción.
+# El Dockerfile ya copia sólo package*.json + src; esto refuerza que ningún
+# archivo local sensible pueda entrar en la imagen ni en la caché del builder.
+
+# Secretos y entorno local
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+credentials*.json
+
+# Dependencias y artefactos generados (se reinstalan con npm ci)
+node_modules/
+build/
+dist/
+coverage/
+*.log
+
+# Todo lo que la imagen no necesita para ejecutar la API
+docs/
+test/
+supabase/
+scripts/
+render.yaml
+fly.toml
+README*
+
+# Control de versiones y sistema operativo
+.git/
+.gitignore
+.DS_Store

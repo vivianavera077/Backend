@@ -1,0 +1,31 @@
+# TASK-071 — Blueprint de Render (Web Service). NO desplegado.
+# Los planes y la disponibilidad de Web Services Docker cambian: verificar en
+# Render antes de usar. `plan: free` es un marcador configurable; si ya no
+# aplica, sustituir por `starter` u otro plan vigente.
+#
+# Alternativa sin Docker, si el proveedor no admite runtime docker:
+#   runtime: node
+#   buildCommand: npm ci
+#   startCommand: npm start
+services:
+  - type: web
+    name: stylemate-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    # Render inyecta PORT automáticamente y la app lo lee. No se fija aquí:
+    # forzarlo podría desalinear el puerto que comprueba el health check.
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # sync: false => el valor se carga en el panel de Render, nunca en el repo.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      # TASK-075: NO cargar SUPABASE_SERVICE_ROLE_KEY. El backend verifica el
+      # JWT con la clave publicable y Supabase aplica RLS; la clave privilegiada
+      # no se usa, no se necesita y nunca debe estar en el panel ni en el repo.
+      - key: CORS_ORIGIN
+        sync: false

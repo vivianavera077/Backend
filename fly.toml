@@ -1,0 +1,40 @@
+# TASK-071 — Alternativa Fly.io. NO desplegado. Sin secretos en este archivo:
+# se cargan con `fly secrets set` y los introduce la propietaria, no este agente.
+# Cambiar `app` por un nombre disponible y verificar región, RAM y costos vigentes.
+app = "stylemate-api"
+primary_region = "iad"
+kill_signal = "SIGINT"
+kill_timeout = 5
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  # Compatibilidad de puerto: src/index.js escucha env.port, que env.js deriva
+  # de process.env.PORT. Coincide con internal_port = 3000 de [http_service].
+  # Render/Railway inyectan su propio PORT: no se fija aquí un puerto ajeno.
+  PORT = "3000"
+  # Los secretos se cargan con `fly secrets set` (SUPABASE_URL,
+  # SUPABASE_ANON_KEY, CORS_ORIGIN). NO cargar SUPABASE_SERVICE_ROLE_KEY:
+  # no se usa; el JWT se verifica con la clave publicable y RLS.
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "10s"
+  method = "GET"
+  path = "/api/v1/health"
+
+[vm]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256

@@ -1,0 +1,17 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno reales (nunca versionar valores)
+.env
+.env.*
+!.env.example
+
+# Registros y temporales
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Cobertura y artefactos de pruebas
+coverage/
+.nyc_output/
