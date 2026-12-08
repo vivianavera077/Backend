@@ -30,4 +30,19 @@ const getSupabaseClient = () => {
   return cachedClient;
 };
 
-module.exports = { getSupabaseClient, isSupabaseConfigured };
+/**
+ * TASK-122: cliente por petición que reenvía el JWT de la persona para que
+ * RLS aplique con `auth.uid()`. Se usa para leer el estado de cuenta y la
+ * membresía administrativa propias; nunca con `service_role`.
+ * Devuelve `null` si falta configuración o token: el llamador falla cerrado.
+ */
+const createSupabaseClientForToken = (accessToken) => {
+  const token = typeof accessToken === 'string' ? accessToken.trim() : '';
+  if (!isSupabaseConfigured() || !token) return null;
+  return createClient(env.supabaseUrl, env.supabaseAnonKey, {
+    ...CLIENT_OPTIONS,
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+};
+
+module.exports = { getSupabaseClient, isSupabaseConfigured, createSupabaseClientForToken };

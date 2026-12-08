@@ -7,6 +7,7 @@ const agentRoutes = require('./routes/agent.routes');
 const historyRoutes = require('./routes/history.routes');
 const statsRoutes = require('./routes/stats.routes');
 const makeupRoutes = require('./routes/makeup.routes');
+const adminRoutes = require('./routes/admin.routes');
 const errorHandler = require('./middlewares/errorHandler');
 const env = require('./config/env');
 
@@ -32,6 +33,10 @@ app.use('/api/v1/history', historyRoutes);
 app.use('/api/v1/stats', statsRoutes);
 // TASK-090: inventario de maquillaje propio; JWT verificado en cada ruta.
 app.use('/api/v1/makeup', makeupRoutes);
+
+// TASK-122: API administrativa. Cada ruta exige JWT, cuenta activa y
+// membresía administrativa vigente; el actor nunca se toma del navegador.
+app.use('/api/v1/admin', adminRoutes);
 
 // TASK-066 / DERCAS §10.1: diagnóstico público para probar la URL configurada
 // desde Android. Sin JWT, sin datos de cuenta, secretos ni versión interna.
