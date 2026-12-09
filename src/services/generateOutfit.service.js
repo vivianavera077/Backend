@@ -16,6 +16,8 @@ const { createSupabaseClientForToken } = require('../config/supabase');
 const { rolPrincipal, canonicalRole, validarConjuntoEstructural } = require('../agent/outfit.validator');
 const model = require('../agent/preferences.model');
 const { createGroqClient } = require('./groq.port');
+const { createGeminiClient } = require('./gemini.port');
+const { createFallbackClient } = require('./aiFallback');
 
 const GARMENTS_TABLE = 'garments';
 const EXACT_PROPUESTAS = 5;
@@ -213,14 +215,19 @@ const validarPropuestas = ({ data, candidatas = [], excluirFirmas = [] } = {}) =
 const createGenerateOutfitService = ({
   listGarments = defaultListGarments,
   groqClient = createGroqClient(),
+  geminiClient = createGeminiClient(),
 } = {}) => {
+  // TASK-171: Groq primero; si su petición falla, un único intento con Gemini.
+  // La validación posterior del JSON es idéntica venga de quien venga.
+  const motor = createFallbackClient({ primary: groqClient, secondary: geminiClient });
+
   const generate = async ({ jwt, userId, body = {} } = {}) => {
     if (typeof userId !== 'string' || !userId.trim()) {
       throw new GenerateOutfitError('INVALID_TOKEN', 'No se pudo identificar a la usuaria.', 401);
     }
     // Sin clave se responde antes de consultar el armario: 503 determinista y
     // sin gastar una lectura de base de datos.
-    if (!groqClient || typeof groqClient.isConfigured !== 'function' || !groqClient.isConfigured()) {
+    if (!motor.isConfigured()) {
       throw new GenerateOutfitError('GROQ_NOT_CONFIGURED', 'El motor de IA no está configurado.', 503);
     }
     if (typeof jwt !== 'string' || !jwt.trim()) {
@@ -239,7 +246,7 @@ const createGenerateOutfitService = ({
 
     let content;
     try {
-      content = await groqClient.complete({
+      content = await motor.complete({
         system: SYSTEM_PROMPT,
         user: buildUserPrompt({
           prendas: prendasPrompt,

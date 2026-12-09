@@ -49,4 +49,9 @@ module.exports = {
   // responde 503 GROQ_NOT_CONFIGURED y el cliente conserva su motor local.
   groqApiKey: process.env.GROQ_API_KEY || '',
   groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+  // TASK-171: respaldo del motor de IA (Google Gemini, HTTP directo). Igual que
+  // Groq, la clave se lee solo del entorno del backend y nunca se registra ni se
+  // devuelve. Sin GEMINI_API_KEY el respaldo queda desactivado.
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-1.5-flash',
 };

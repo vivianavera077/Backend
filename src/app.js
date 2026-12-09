@@ -9,6 +9,7 @@ const statsRoutes = require('./routes/stats.routes');
 const makeupRoutes = require('./routes/makeup.routes');
 const adminRoutes = require('./routes/admin.routes');
 const generateOutfitRoutes = require('./routes/generateOutfit.routes');
+const chatRoutes = require('./routes/chat.routes');
 const errorHandler = require('./middlewares/errorHandler');
 const env = require('./config/env');
 
@@ -31,6 +32,12 @@ app.use('/api/v1/garments', colorRoutes);
 // del límite global. El alias sin /v1 se solicitó explícitamente.
 app.use('/api/v1/generate-outfit', generateOutfitRoutes);
 app.use('/api/generate-outfit', generateOutfitRoutes);
+
+// TASK-169: chat del asistente de estilo. Igual que outfits, el router trae su
+// propio parser acotado (400 INVALID_BODY) y se monta antes del límite global.
+// El alias sin /v1 se mantiene por el contrato TASK-169-CHAT.
+app.use('/api/v1/chat', chatRoutes);
+app.use('/api/chat', chatRoutes);
 
 app.use(express.json({ limit: '16kb' }));
 
