@@ -8,6 +8,7 @@ const historyRoutes = require('./routes/history.routes');
 const statsRoutes = require('./routes/stats.routes');
 const makeupRoutes = require('./routes/makeup.routes');
 const adminRoutes = require('./routes/admin.routes');
+const generateOutfitRoutes = require('./routes/generateOutfit.routes');
 const errorHandler = require('./middlewares/errorHandler');
 const env = require('./config/env');
 
@@ -24,6 +25,12 @@ app.use(cors({ origin: env.corsOrigin }));
 // La ruta de color lleva sus propios parseadores (hasta 10 MB) y debe ir
 // antes del límite global de 16 kb; el resto de rutas conserva ese límite.
 app.use('/api/v1/garments', colorRoutes);
+
+// TASK-156: el router de outfits trae su propio parser acotado (400
+// INVALID_BODY si el JSON es inválido o excede 16 kb), por eso también va antes
+// del límite global. El alias sin /v1 se solicitó explícitamente.
+app.use('/api/v1/generate-outfit', generateOutfitRoutes);
+app.use('/api/generate-outfit', generateOutfitRoutes);
 
 app.use(express.json({ limit: '16kb' }));
 

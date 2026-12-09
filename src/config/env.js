@@ -44,4 +44,9 @@ module.exports = {
     recommend: positiveOrDefault(agentRateRecommend, nodeEnv === 'production' ? 20 : 30),
     feedback: positiveOrDefault(agentRateFeedback, nodeEnv === 'production' ? 6 : 10),
   },
+  // TASK-156: motor de IA externo opcional (Groq). La clave se lee solo del
+  // entorno del backend, nunca se registra ni se devuelve. Sin ella el endpoint
+  // responde 503 GROQ_NOT_CONFIGURED y el cliente conserva su motor local.
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  groqModel: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
 };
