@@ -28,11 +28,16 @@
  *   superar `eventosUso`). Las planificaciones nunca aportan (RN-11, RF-705).
  * - Inventario (`prendasActuales`, `outfitsGuardados`, `coloresRegistrados`)
  *   es total actual e independiente del periodo (RF-707).
+ * - `serieDiaria` (TASK-184): un punto por cada día civil del periodo
+ *   resuelto, en orden ascendente. `usos` cuenta los eventos ya deduplicados
+ *   de `eventosDelPeriodo` de ese día; `planificados` cuenta filas reales de
+ *   `outfit_plans` con esa fecha y NUNCA se suma a `usos` (RN-11). Los días sin
+ *   datos van en cero explícito.
  */
 
 const { HistoryServiceError } = require('./history.errors');
 const { esFechaCivil, ordinalCivil } = require('./historyDates');
-const { diasAntesDe } = require('./statsDates');
+const { ordinalACivil, diasAntesDe } = require('./statsDates');
 const { esConjuntoEstructuralCompleto } = require('../agent/outfit.validator');
 
 const PERIODOS = Object.freeze([7, 30, 90]);
@@ -330,6 +335,32 @@ const createStatsService = ({ port, ahora = () => new Date().toISOString() } = {
       for (const ocasion of ocasionesDeEvento(evento)) incrementar(ocasiones, ocasion);
     }
 
+    // TASK-184: serie diaria continua para el gráfico «Uso del periodo».
+    // Se construye solo con lo ya leído: `eventosDelPeriodo` (deduplicado y
+    // dentro del periodo) y `planesRows`; no se añaden consultas. Cubre TODO el
+    // periodo (desde..hasta, ambos inclusive), sin recortar días. `usos` y
+    // `planificados` son series separadas: un plan nunca incrementa usos (RN-11).
+    const usosPorFecha = new Map();
+    for (const evento of eventosDelPeriodo) {
+      const fecha = texto(evento && evento.fecha_uso, 10);
+      usosPorFecha.set(fecha, (usosPorFecha.get(fecha) || 0) + 1);
+    }
+    const planesPorFecha = new Map();
+    for (const plan of planesRows) {
+      const fecha = texto(plan && plan.fecha, 10);
+      if (!esFechaCivil(fecha)) continue;
+      planesPorFecha.set(fecha, (planesPorFecha.get(fecha) || 0) + 1);
+    }
+    const serieDiaria = [];
+    for (let ordinal = desdeOrdinal; ordinal <= hastaOrdinal; ordinal += 1) {
+      const fecha = ordinalACivil(ordinal);
+      serieDiaria.push({
+        fecha,
+        usos: usosPorFecha.get(fecha) || 0,
+        planificados: planesPorFecha.get(fecha) || 0,
+      });
+    }
+
     const filaPrenda = (id, prenda) => ({
       garmentId: id,
       nombre: prenda ? valoresDe(prenda, CAMPOS_NOMBRE)[0] || '' : '',
@@ -383,6 +414,7 @@ const createStatsService = ({ port, ahora = () => new Date().toISOString() } = {
       estilos: comoSerie(estilos, 'estilo'),
       ocasiones: comoSerie(ocasiones, 'ocasion'),
       periodo: { desde: periodo.desde, hasta: periodo.hasta, dias: periodo.dias },
+      serieDiaria,
       inventarioIndependienteDelPeriodo: true,
       definiciones: {
         outfitGuardado: 'Outfit propio guardado; no implica uso real.',
