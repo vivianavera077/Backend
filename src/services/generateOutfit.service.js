@@ -22,9 +22,14 @@ const { createFallbackClient } = require('./aiFallback');
 const GARMENTS_TABLE = 'garments';
 const EXACT_PROPUESTAS = 5;
 const MIN_PIEZAS = 2;
-const MAX_PIEZAS = 4;
+// TASK-172 contrato §5: un outfit completo puede sumar top, bottom, calzado,
+// cartera y accesorio; el mínimo sigue siendo 2.
+const MAX_PIEZAS = 5;
 const MAX_PROMPT_GARMENTS = 80;
 const MAX_EXPLICACION = 280;
+// TASK-194: el nombre real distingue «gorra» de otros accesorios; se acota.
+const MAX_NOMBRE = 40;
+const CAMPOS_NOMBRE = Object.freeze(['nombre_etiqueta', 'nombre', 'etiqueta']);
 
 class GenerateOutfitError extends Error {
   constructor(code, message, status = 500) {
@@ -68,6 +73,23 @@ const textoDe = (fila, campos, max = 40) => {
 };
 
 /**
+ * TASK-194: nombre/etiqueta real de la prenda tal como lo escribió la usuaria
+ * (texto original, sin normalizar) y acotado a 40 caracteres. Si no existe,
+ * devuelve cadena vacía: nunca se inventa un nombre.
+ */
+const nombreDe = (fila) => {
+  if (!model.isPlainObject(fila)) return '';
+  for (const campo of CAMPOS_NOMBRE) {
+    const bruto = fila[campo];
+    const valores = Array.isArray(bruto) ? bruto : [bruto];
+    for (const valor of valores) {
+      if (typeof valor === 'string' && valor.trim()) return valor.trim().slice(0, MAX_NOMBRE);
+    }
+  }
+  return '';
+};
+
+/**
  * Defensa en profundidad: además de RLS y del filtro SQL, descarta filas ajenas,
  * inactivas, no disponibles, sin ID o con rol desconocido. Un registro mal
  * formado nunca llega al prompt ni a la validación de la respuesta.
@@ -88,6 +110,7 @@ const normalizarCandidatas = (filas, userId) => {
     vistos.add(id);
     candidatas.push({
       id,
+      nombre: nombreDe(fila),
       rol,
       categoria: textoDe(fila, ['categoria', 'tipo', 'categoria_principal']) || rol,
       color: textoDe(fila, ['color', 'color_dominante']) || 'sin-color',
@@ -104,13 +127,18 @@ const SYSTEM_PROMPT = [
 ].join(' ');
 
 const buildUserPrompt = ({ prendas = [], clima = null, estilo = null, excluirFirmas = [] } = {}) => {
-  const catalogo = prendas.map((prenda) => ({
-    id: prenda.id,
-    categoria: prenda.categoria,
-    rol: prenda.rol,
-    color: prenda.color,
-    disponibilidad: prenda.disponibilidad,
-  }));
+  const catalogo = prendas.map((prenda) => {
+    const entrada = {
+      id: prenda.id,
+      categoria: prenda.categoria,
+      rol: prenda.rol,
+      color: prenda.color,
+      disponibilidad: prenda.disponibilidad,
+    };
+    // TASK-194: solo se envía el nombre cuando la prenda realmente lo tiene.
+    if (prenda.nombre) entrada.nombre = prenda.nombre;
+    return entrada;
+  });
   const estilos = Array.isArray(estilo) ? estilo.filter((valor) => typeof valor === 'string' && valor.trim()) : [];
   const firmas = Array.isArray(excluirFirmas)
     ? excluirFirmas.filter((valor) => typeof valor === 'string' && valor.trim()).slice(0, 20)
@@ -122,8 +150,15 @@ const buildUserPrompt = ({ prendas = [], clima = null, estilo = null, excluirFir
     `Reglas: cada propuesta tiene entre ${MIN_PIEZAS} y ${MAX_PIEZAS} prendas; sin IDs repetidos dentro de una propuesta;`,
     'roles respetados; un vestido no se mezcla con blusa ni con parte inferior; exactamente un calzado por propuesta;',
     'cada propuesta debe ser un conjunto completo y válido; no repitas la misma combinación entre propuestas.',
+    // TASK-172 contrato §5: outfit completo por roles reales del catálogo.
+    'Genera un outfit completo que incluya: parte superior (top), parte inferior (bottom), zapatos (shoes) y, si el armario de la usuaria lo permite y la ocasión lo amerita, añade una cartera (bag) y un accesorio (accessory como joyas, gafas, etc.). Usa los roles reales del catálogo y devuelve los IDs correspondientes en el JSON.',
+    // TASK-194: un accesorio concreto solo se ofrece si existe de verdad.
+    'Si la usuaria pide un accesorio concreto (gorra, sombrero, collar, aretes, pulsera, cadena, cartera, bolso, bufanda, lentes, gafas, cinturón, lazo, diadema, moño), inclúyelo usando una prenda real del catálogo cuyo nombre o rol corresponda; si el catálogo no tiene ninguna, NO lo inventes ni afirmes que existe.',
     typeof clima === 'string' && clima.trim() ? `Clima: ${clima.trim().slice(0, 60)}.` : 'Clima: no indicado.',
-    estilos.length > 0 ? `Estilos preferidos: ${estilos.join(', ').slice(0, 120)}.` : 'Estilos: sin preferencia.',
+    // TASK-194: `estilo` transporta preferencias de la usuaria, no un filtro duro.
+    estilos.length > 0
+      ? `Preferencias de la usuaria: ${estilos.join(', ').slice(0, 120)}.`
+      : 'Preferencias de la usuaria: sin preferencia.',
     firmas.length > 0
       ? `Evita estas combinaciones ya vistas (firmas): ${firmas.join(', ').slice(0, 800)}.`
       : '',

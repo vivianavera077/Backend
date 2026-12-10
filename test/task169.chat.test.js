@@ -79,7 +79,9 @@ test('200: devuelve { reply } recortado en /api/v1/chat y en el alias /api/chat'
         messages: [mensaje('user', '¿Qué color combina con un jean azul?')],
       });
       assert.equal(response.status, 200, response.raw);
-      assert.deepEqual(Object.keys(response.body), ['reply']);
+      assert.deepEqual(Object.keys(response.body), ['message', 'outfit_data', 'reply']);
+      assert.equal(response.body.outfit_data, null);
+      assert.equal(response.body.message, 'Prueba con tonos neutros.');
       assert.equal(response.body.reply, 'Prueba con tonos neutros.');
     }
   });
@@ -246,7 +248,11 @@ test('solo usa los últimos 6 mensajes y el prompt conserva las reglas de estilo
     mensaje(i === 7 || i % 2 === 0 ? 'user' : 'assistant', `mensaje-${i + 1}`));
 
   const resultado = await service.reply({ messages: historial });
-  assert.deepEqual(resultado, { reply: 'Claro, prueba con tonos neutros.' });
+  assert.deepEqual(resultado, {
+    message: 'Claro, prueba con tonos neutros.',
+    outfit_data: null,
+    reply: 'Claro, prueba con tonos neutros.',
+  });
   assert.equal(groq.seen.length, 1);
 
   const entrada = groq.seen[0];

@@ -82,7 +82,12 @@ test('chat: si Groq falla, Gemini recibe el mismo prompt y su texto se devuelve'
 
   const resultado = await service.reply({ messages: [mensaje('user', '¿Qué combina con un jean?')] });
 
-  assert.deepEqual(resultado, { reply: 'Respuesta de respaldo.' });
+  assert.deepEqual(resultado, {
+    message: 'Respuesta de respaldo.',
+    outfit_data: null,
+    reply: 'Respuesta de respaldo.',
+  });
+  assert.equal(resultado.message, resultado.reply);
   assert.equal(groq.seen.length, 1);
   assert.equal(gemini.seen.length, 1);
   assert.deepEqual(Object.keys(gemini.seen[0]).sort(), ['maxTokens', 'system', 'temperature', 'user']);
@@ -99,7 +104,12 @@ test('chat: si Groq responde, Gemini no se llama', async () => {
 
   const resultado = await service.reply({ messages: [mensaje('user', 'hola')] });
 
-  assert.deepEqual(resultado, { reply: 'Respuesta de Groq.' });
+  assert.deepEqual(resultado, {
+    message: 'Respuesta de Groq.',
+    outfit_data: null,
+    reply: 'Respuesta de Groq.',
+  });
+  assert.equal(resultado.message, resultado.reply);
   assert.equal(gemini.seen.length, 0);
 });
 
