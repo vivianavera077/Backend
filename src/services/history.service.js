@@ -14,7 +14,7 @@
  */
 
 const { HistoryServiceError, errores } = require('./history.errors');
-const { esFechaCivil, esMenorOIgual, esMayor, diasEntre } = require('./historyDates');
+const { esFechaCivil, esMenorOIgual, esMayor, diasEntre, ordinalCivil } = require('./historyDates');
 const { esConjuntoEstructuralCompleto } = require('../agent/outfit.validator');
 
 const UMBRALES = [3, 7, 14, 30];
@@ -140,6 +140,30 @@ const mapearPlan = (fila) => ({
 });
 
 const umbralSeguro = (valor) => (UMBRALES.includes(Number(valor)) ? Number(valor) : UMBRAL_POR_DEFECTO);
+
+const dosDigitos = (valor) => String(valor).padStart(2, '0');
+
+/**
+ * TASK-207: suma días a una etiqueta civil sin `Date` ni UTC. Es el inverso del
+ * algoritmo de Hinnant ya usado en `historyDates.ordinalCivil`, de modo que el
+ * límite calculado coincide exactamente con `diasEntre`.
+ */
+const sumarDiasCiviles = (fecha, dias) => {
+  const z = ordinalCivil(fecha) + Number(dias) + 719468;
+  const era = Math.floor(z / 146097);
+  const diaDeEra = z - era * 146097;
+  const anioDeEra = Math.floor(
+    (diaDeEra - Math.floor(diaDeEra / 1460) + Math.floor(diaDeEra / 36524)
+      - Math.floor(diaDeEra / 146096)) / 365,
+  );
+  const anioBase = anioDeEra + era * 400;
+  const diaDelAnio = diaDeEra - (365 * anioDeEra + Math.floor(anioDeEra / 4) - Math.floor(anioDeEra / 100));
+  const mesProvisional = Math.floor((5 * diaDelAnio + 2) / 153);
+  const dia = diaDelAnio - Math.floor((153 * mesProvisional + 2) / 5) + 1;
+  const mes = mesProvisional + (mesProvisional < 10 ? 3 : -9);
+  const anio = anioBase + (mes <= 2 ? 1 : 0);
+  return `${String(anio).padStart(4, '0')}-${dosDigitos(mes)}-${dosDigitos(dia)}`;
+};
 
 const hoyDelServicio = (port, hoyRecibido) => {
   if (esFechaCivil(hoyRecibido)) return hoyRecibido;
@@ -389,7 +413,45 @@ const createHistoryService = ({ port } = {}) => {
     }
     const fila = await outfitPropio(userId, cuerpo.outfitId);
     exigirConjuntoCompleto(fila);
+    const outfitId = texto(fila.id, 64);
     const solicitudId = texto(cuerpo.solicitudId, 120);
+
+    // TASK-207: el aviso de repetición (RF-609) también se aplica al planificar.
+    // Solo cuentan los usos reales confirmados de la propia usuaria; un plan no
+    // es un uso ni mueve el límite (RN-11). El umbral y los eventos se leen con
+    // el `userId` del JWT a través del puerto (RLS).
+    const [umbralRecibido, eventos, planes] = await Promise.all([
+      port.getRepetitionThreshold(userId),
+      port.listUsageEvents(userId),
+      port.listPlans(userId),
+    ]);
+    // La idempotencia se conserva: un plan ya registrado (misma solicitud o
+    // mismo outfit y fecha) sigue devolviendo su resultado sin revalidarse.
+    const yaPlanificado = planes.some((plan) => {
+      const mismaSolicitud = Boolean(solicitudId)
+        && texto(plan && plan.metadatos && plan.metadatos.solicitudId, 120) === solicitudId;
+      const mismoPlan = texto(plan && plan.outfit_id, 64) === outfitId
+        && texto(plan && plan.fecha, 10) === fecha;
+      return mismaSolicitud || mismoPlan;
+    });
+    if (!yaPlanificado) {
+      const umbralDias = umbralSeguro(umbralRecibido);
+      let ultimoUso = null;
+      for (const evento of eventos) {
+        const fechaUso = texto(evento && evento.fecha_uso, 10);
+        if (!fechaUso || !esFechaCivil(fechaUso)) continue;
+        if (texto(evento && evento.outfit_id, 64) !== outfitId) continue;
+        if (ultimoUso === null || fechaUso > ultimoUso) ultimoUso = fechaUso;
+      }
+      if (ultimoUso !== null && diasEntre(ultimoUso, fecha) < umbralDias) {
+        const fechaMinima = sumarDiasCiviles(ultimoUso, umbralDias);
+        throw new HistoryServiceError(
+          'PLAN_ANTES_DEL_LIMITE', 409,
+          `No puedes planificar este outfit tan pronto: se usó recientemente. Elige una fecha igual o posterior al ${fechaMinima} (plazo de repetición de ${umbralDias} días).`,
+        );
+      }
+    }
+
     const snap = snapshotDesdeOutfit(fila, cuerpo, solicitudId);
     const resultado = await port.createPlan({
       userId,
